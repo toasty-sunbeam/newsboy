@@ -91,17 +91,28 @@ No pull-to-refresh needed—everything is pre-fetched and revealed on a schedule
 - **No infinite scroll**: All daily articles loaded at once, no pagination
 - **No state indicators**: No new/available/read distinctions—just content
 - **Click behavior**: Opens original article in new tab (no in-app reader for MVP)
-### Visual Imagery Throughout
+### Look: Pixel Pip
 
-Beautiful, calming images frame the reading experience:
-- **Header image**: Full-width Unsplash photo at top of every page (200px mobile, 300px desktop)
-- **Footer image**: Full-width Unsplash photo at bottom after articles (60vh height)
-- **Always present**: Images displayed whenever articles exist, not just when caught up
-- **Image sources**: Unsplash API pulls from nature, landscapes, architecture, minimal, and space categories
-- **Pip's message**: "That's all for now, gov'nor! Have yourself a rest."
-  - Timing adapts: "I'll be back with fresh news in X hours" (tomorrow) or "I'll be back with more stories in X minutes" (later today)
-- **Photo credits**: Attribution links for Unsplash photographers
-- **No anxiety, no FOMO**: Visual richness and calming imagery create a satisfying endpoint
+The whole app is a cheerful 16-bit street (chosen from four prototypes, Dec 2026):
+- **Header**: a pixel-art street with an animated Pip waving a paper
+- **Pip's dialogue box**: his face, the daily briefing, and when the next stories land
+- **Stories**: two columns on the left. Photos are drawn as pixel art and turn sharp on hover;
+  comics always stay sharp. `/settings` has a switch to turn pixel photos off (per browser)
+- **Stories with no picture**: a stretch of Pip's street
+- **Ending**: "That's all for now, gov'nor! Have yourself a rest.", plus when he'll be back
+
+### Pip's Satchel (saved for later)
+
+A list of saved pages on the right (below the stories on narrow screens):
+- **Save** on any story puts it in the satchel; pressing it again takes it out
+- **Paste a link** to save any page on the web; the server looks up its title and picture
+- Removing a page offers "Put it back"
+- **Mostly for pages from elsewhere**, not Newsboy's own stories, so Save on a story is just a small bookmark
+- **`/save?url=…`** is how other apps send pages in: the "Send to Pip" bookmark, Android's Share menu
+  (install Newsboy from Chrome), and FreshRSS (Sharing → Shaarli). Set-up steps are in `/settings`
+- Not built yet: forwarding an email to Pip
+- Follows you down the page, since a full day is up to 48 stories
+- Stored in `SavedPage`, separate from `Article`, so saved pages survive article clean-ups
 
 ### Visual Design Principles
 
@@ -324,6 +335,10 @@ Source
 GET  /api/feed              # Get today's available articles
 GET  /api/feed/:date        # Get articles from a specific date
 
+GET  /api/saved             # List saved pages, newest first
+POST /api/saved             # Save a page: { url } looks up the rest
+DELETE /api/saved/:id       # Remove a saved page
+
 GET  /api/briefing          # Get today's Pip briefing
 GET  /api/briefing/:date    # Get briefing from a specific date (for history)
 GET  /api/briefings         # List all past briefings (for browsing)
@@ -386,17 +401,8 @@ PUT  /api/settings          # Update settings
    - revealHour filtering in feed API (`src/routes/api/feed/+server.ts`)
    - Drip status display in frontend with next reveal time
    - 0 articles at midnight, 2 each hour until 48 total
-8. ✅ **Unsplash imagery throughout the reading experience**
-   - Unsplash API endpoint (`src/routes/api/unsplash/+server.ts`) fetches random calming images
-   - Header image: Full-width Unsplash photo at top of page (200px mobile, 300px desktop)
-   - Footer image: Full-width Unsplash photo at bottom, after all articles (60vh height)
-   - Images displayed ALL THE TIME when articles are present, not just when caught up
-   - CaughtUp component (`src/lib/components/CaughtUp.svelte`) displays footer image
-   - Pip's message: "That's all for now, gov'nor! Have yourself a rest."
-   - Timing adapts: "I'll be back with fresh news in X hours" (tomorrow) or "I'll be back with more stories in X minutes" (later today)
-   - Photo credits with Unsplash attribution links
-   - Edge-to-edge full-width design for maximum visual impact
-   - Test mode: Add `?test=caughtup` to URL to simulate caught-up state
+8. ✅ **Pixel Pip redesign** (replaced the Unsplash header and footer photos)
+   - Test mode: Add `?test=caughtup` to URL to see the whole day at once
 9. ✅ **Crayon drawing generation for image-less articles (Replicate SD 1.5)**
    - Complete replicate.ts integration with SD 1.5
    - Rate limiting protection (2s delays + exponential backoff retry)
@@ -413,7 +419,7 @@ PUT  /api/settings          # Update settings
    - Integrated into nightly batch process (generateBriefingForTomorrow)
    - Manual trigger via POST /api/batch?briefing=true
    - API endpoints: GET /api/briefing, GET /api/briefing/:date, GET /api/briefing?all=true
-   - BriefingCard component with Victorian newspaper styling
+   - BriefingCard component (Pip's dialogue box)
    - Displayed at top of feed with featured articles links
    - Fallback briefing if API fails
    - Briefings stored in database for history browsing
@@ -449,7 +455,7 @@ PUT  /api/settings          # Update settings
 - [ ] Webcomic support (display comic images inline)
 - [ ] Image dimension detection + display mode classification
 - [x] **10 articles at first load, +2 revealed hourly (drip logic)**
-- [x] **Visual imagery throughout** (Unsplash photos at header and footer, always shown)
+- [x] **Pixel Pip look throughout** (replaced the Unsplash photos)
 
 ### Phase 2: Pip's Personality Features
 - [x] **Daily briefing: Pip's top 3 picks with cockney summaries** — integrated with Claude Haiku
@@ -466,10 +472,10 @@ PUT  /api/settings          # Update settings
 - [ ] Better deduplication across sources
 - [ ] Topic auto-detection and weighting
 - [ ] Dark mode
-- [ ] Saved articles feature
+- [x] Saved pages (Pip's satchel)
 
 ### Phase 4: Future
-- [ ] Pip pixel art avatar integration
+- [x] Pip pixel art avatar integration
 - [ ] Additional source types (APIs, scraping)
 - [ ] Temporal rules ("webcomics in the morning")
 - [ ] Pip remembers past conversations ("You liked them robot stories last week, so I found more!")
@@ -488,7 +494,6 @@ PUT  /api/settings          # Update settings
 - **ORM**: Prisma (schema-first, type-safe, minimal SQL writing).
 - **LLM**: Claude API with Haiku model for cost efficiency.
 - **Image generation**: Replicate with Stable Diffusion 1.5 (~$0.004/image).
-- **Calming images**: Unsplash API for "caught up" state.
 - **Layout**: Two-column masonry grid (Imgur-inspired, but more relaxed).
 - **Batch processing**: Single nightly process at midnight (RSS fetch → scoring → crayon generation → briefing → save). No separate workers.
 - **No article detail view**: Click opens original in new tab.
@@ -649,7 +654,6 @@ When an article has no usable image, Pip "draws" one for you:
 ### External APIs
 - **LLM**: Claude API (Haiku model) via Anthropic SDK
 - **Image generation**: Replicate API (Stable Diffusion 1.5)
-- **Calming images**: Unsplash API for "caught up" state
 
 ### Deployment
 - **Platform**: Netlify (serverless functions + static frontend)

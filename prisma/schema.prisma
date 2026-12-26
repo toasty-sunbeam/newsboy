@@ -46,6 +46,18 @@ model Article {
   dailySlots         DailySlot[]
 }
 
+// Pages put by to read later. Kept apart from Article so a saved page
+// survives article clean-ups, and can come from anywhere on the web.
+model SavedPage {
+  id                 String   @id @default(cuid())
+  url                String   @unique
+  title              String
+  siteName           String?
+  imageUrl           String?
+  readingTimeMinutes Int?
+  savedAt            DateTime @default(now())
+}
+
 model DailyBriefing {
   id                 String   @id @default(cuid())
   date               DateTime @unique // Just the date, no time

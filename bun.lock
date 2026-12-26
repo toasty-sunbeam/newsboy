@@ -12,6 +12,9 @@
         "replicate": "^0.25.2",
       },
       "devDependencies": {
+        "@fontsource-variable/nunito": "^6.0.0",
+        "@fontsource/jersey-10": "^6.0.0",
+        "@fontsource/pixelify-sans": "^6.0.0",
         "@sveltejs/adapter-auto": "^3.0.0",
         "@sveltejs/adapter-netlify": "^6.0.4",
         "@sveltejs/adapter-node": "^5.5.3",
@@ -97,6 +100,12 @@
     "@esbuild/win32-ia32": ["@esbuild/win32-ia32@0.25.12", "", { "os": "win32", "cpu": "ia32" }, "sha512-HkqnmmBoCbCwxUKKNPBixiWDGCpQGVsrQfJoVGYLPT41XWF8lHuE5N6WhVia2n4o5QK5M4tYr21827fNhi4byQ=="],
 
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.25.12", "", { "os": "win32", "cpu": "x64" }, "sha512-alJC0uCZpTFrSL0CCDjcgleBXPnCrEAhTBILpeAp7M/OFgoqtAetfBzX0xM00MUsVVPpVjlPuMbREqnZCXaTnA=="],
+
+    "@fontsource-variable/nunito": ["@fontsource-variable/nunito@6.0.0", "", {}, "sha512-qByJzvwLcMfSxFI0w32xCHpchUTwcvzn2eKBpR7zz33fpDF6VX828xUqrl7JS0dA+IOEKbXHlmZM9Rszb5kpkg=="],
+
+    "@fontsource/jersey-10": ["@fontsource/jersey-10@6.0.0", "", {}, "sha512-sIXYDsjuZK6TGO6BvnAWdwU9l7CoE0okADkQ0mgxzFgHRXO8IACy0HJ3bcDGmRER0E0G+iLSTjoW1YbHJVQbBQ=="],
+
+    "@fontsource/pixelify-sans": ["@fontsource/pixelify-sans@6.0.0", "", {}, "sha512-S/RBjutc/BphF1RreSKTKEVsaXadVdfmXqcyqiz6Z8+poy9X1dZfF57NkBMvu0JucjM9ItG6cnCObQcATNc1iQ=="],
 
     "@hono/node-server": ["@hono/node-server@1.19.6", "", { "peerDependencies": { "hono": "^4" } }, "sha512-Shz/KjlIeAhfiuE93NDKVdZ7HdBVLQAfdbaXEaoAVO3ic9ibRSLGIQGkcBbFyuLr+7/1D5ZCINM8B+6IvXeMtw=="],
 

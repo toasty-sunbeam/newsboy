@@ -335,21 +335,36 @@ export interface PageImage {
 	height?: number;
 }
 
+export interface PageInfo {
+	title?: string;
+	siteName?: string;
+	image?: PageImage;
+}
+
+/** Read one attribute from an HTML tag. Handles apostrophes inside double quotes. */
+function attribute(tag: string, name: string): string | undefined {
+	const match = tag.match(new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i'));
+	return match?.[1] ?? match?.[2];
+}
+
 /**
- * Find an article's preview image from its page's meta tags
- * (og:image, twitter:image, image_src), the same image link previews use.
- * Returns null on any failure; this is best-effort.
+ * Read a page's title, site name and preview image from its <head>, the same
+ * tags link previews use. Returns null if the page can't be read; best-effort.
  */
-export async function fetchPageImage(articleUrl: string): Promise<PageImage | null> {
+export async function fetchPageInfo(pageUrl: string): Promise<PageInfo | null> {
 	try {
-		const response = await fetch(articleUrl, {
+		const response = await fetch(pageUrl, {
 			headers: { ...FETCH_HEADERS, Accept: 'text/html,application/xhtml+xml' },
 			redirect: 'follow',
 			signal: AbortSignal.timeout(10000)
 		});
 		if (!response.ok || !response.body) return null;
+		if (!/html/i.test(response.headers.get('content-type') ?? 'text/html')) {
+			response.body.cancel().catch(() => {});
+			return null;
+		}
 
-		// Meta tags live in <head>; read at most ~300 KB
+		// These tags live in <head>; read at most ~300 KB
 		const reader = response.body.getReader();
 		const decoder = new TextDecoder();
 		let html = '';
@@ -363,24 +378,42 @@ export async function fetchPageImage(articleUrl: string): Promise<PageImage | nu
 
 		const meta: Record<string, string> = {};
 		for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
-			const key = (tag.match(/(?:property|name)=["']([^"']+)["']/i)?.[1] || '').toLowerCase();
-			const content = tag.match(/content=["']([^"']*)["']/i)?.[1];
+			const key = (attribute(tag, 'property') || attribute(tag, 'name') || '').toLowerCase();
+			const content = attribute(tag, 'content');
 			if (key && content && !(key in meta)) meta[key] = decodeEntities(content.trim());
 		}
-		const linkImage = html.match(/<link\b[^>]*rel=["']image_src["'][^>]*>/i)?.[0]?.match(/href=["']([^"']+)["']/i)?.[1];
+		const linkTag = html.match(/<link\b[^>]*rel=["']image_src["'][^>]*>/i)?.[0];
+		const linkImage = linkTag && attribute(linkTag, 'href');
+		const titleTag = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1];
 
-		const raw =
+		const info: PageInfo = {
+			title: cleanHtml(meta['og:title'] || meta['twitter:title'] || titleTag || '') || undefined,
+			siteName: cleanHtml(meta['og:site_name'] || '') || undefined
+		};
+
+		const rawImage =
 			meta['og:image:secure_url'] || meta['og:image'] || meta['og:image:url'] ||
 			meta['twitter:image'] || meta['twitter:image:src'] || (linkImage && decodeEntities(linkImage));
-		if (!raw) return null;
-
-		const url = new URL(raw, response.url || articleUrl).toString();
-		const width = parseInt(meta['og:image:width'] || '') || undefined;
-		const height = parseInt(meta['og:image:height'] || '') || undefined;
-		return { url, width, height };
+		if (rawImage) {
+			try {
+				info.image = {
+					url: new URL(rawImage, response.url || pageUrl).toString(),
+					width: parseInt(meta['og:image:width'] || '') || undefined,
+					height: parseInt(meta['og:image:height'] || '') || undefined
+				};
+			} catch {
+				/* ignore a malformed image URL */
+			}
+		}
+		return info;
 	} catch {
 		return null;
 	}
+}
+
+/** Find an article's preview image from its page. Returns null on any failure. */
+export async function fetchPageImage(articleUrl: string): Promise<PageImage | null> {
+	return (await fetchPageInfo(articleUrl))?.image ?? null;
 }
 
 /**

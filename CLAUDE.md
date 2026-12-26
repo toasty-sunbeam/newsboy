@@ -15,7 +15,7 @@ This is **Newsboy**, a personalized news reader with a Victorian street urchin n
 - **Framework**: SvelteKit (full-stack: API routes + frontend)
 - **Database**: SQLite via Prisma
 - **Styling**: Tailwind CSS
-- **External APIs**: Claude (Haiku), Replicate (SD 1.5), Unsplash
+- **External APIs**: Claude (Haiku), Replicate (SD 1.5)
 
 ## Key Files
 
@@ -36,6 +36,14 @@ src/routes/
   api/tune/+server.ts    — Conversational tuning
   api/sources/+server.ts — Source management (list, add, delete, toggle)
   api/sources/bulk/+server.ts — Bulk feed addition
+  api/saved/+server.ts   — Pip's satchel: list and save pages (any URL, not just articles)
+src/routes/save/         — Where other apps send links: /save?url=… (also text=, title=, post=)
+src/lib/share.ts         — Reads those links; builds the "Send to Pip" bookmark
+static/app/              — Web app manifest (Android Share menu) and icons
+src/app.css              — The pixel look: colours, .px-box, .px-btn, .px-input, .font-pixel
+src/lib/components/      — Street (header), PipSays (dialogue box), ArticleCard, BriefingCard,
+                           Satchel (saved list), PixelImage (photo → pixel art, sharp on hover)
+src/lib/assets/pixel/    — Pip and street artwork (draw at native size, image-rendering: pixelated)
 ```
 
 ## Feed Management
@@ -66,7 +74,6 @@ bun run batch            # Manually trigger nightly job (for testing)
 ```
 DATABASE_URL="file:/data/newsboy.db"   # set by docker-compose.yml
 ANTHROPIC_API_KEY="sk-ant-..."
-UNSPLASH_ACCESS_KEY="..."
 REPLICATE_API_TOKEN="r8_..."           # optional; crayon generation is off by default
 CRAYON_GENERATION_ENABLED="false"
 ```
@@ -85,8 +92,9 @@ Secrets live in the Portainer stack's environment variables on the NAS, never in
 - The SQLite DB is bind-mounted at `/volume1/docker/newsboy/data` on the NAS; the entrypoint runs
   `prisma db push` on start, so schema changes apply automatically. Avoid destructive schema changes.
 - Rollback: set the stack's image to a previous `sha-<commit>` tag in Portainer.
-- Cloud sandboxes can't download Prisma engines (binaries.prisma.sh is blocked), so a local
-  `vite build` fails there. Use the PR build as the real check.
+- In a cloud sandbox, `bun install`, then with `DATABASE_URL=file:/tmp/dev.db`: `npx prisma generate`,
+  `npx prisma db push`, `npx vite build` and `bun build/index.js` all worked as of Dec 2026. If Prisma's
+  engine download is blocked (it has been before), use the PR build as the real check.
 
 ## Implementation Status
 
