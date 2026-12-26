@@ -1,136 +1,96 @@
-// Conversational tuning API - talk to Pip to adjust feed preferences
+// Tell Pip what you'd like to read
 import { json } from '@sveltejs/kit';
+import Anthropic from '@anthropic-ai/sdk';
 import type { RequestHandler } from './$types';
 import { prisma } from '$lib/server/db';
-import { parseTuningRequest, type TuningContext } from '$lib/server/claude';
+import { NoKeyError, parseTuningRequest } from '$lib/server/claude';
+import { getPreferences, savePreferences, STARTERS, type Preferences } from '$lib/server/preferences';
+
+const LONGEST_MESSAGE = 500;
+
+/** Chats Pip can remember, so "that was too much" makes sense */
+const REMEMBERED = 5;
+
+/** GET /api/tune: the last few things he asked for, newest first */
+export const GET: RequestHandler = async () => {
+	const chats = await prisma.tuningLog.findMany({
+		orderBy: { createdAt: 'desc' },
+		take: 10,
+		select: { id: true, input: true, response: true, createdAt: true }
+	});
+	return json({ chats });
+};
+
+/** Lay changed weights over the old ones. A topic keeps the spelling it already had. */
+function change(old: Record<string, number>, changes: Record<string, number>): Record<string, number> {
+	const next = { ...old };
+	for (const [name, weight] of Object.entries(changes)) {
+		const known = Object.keys(next).find((other) => other.toLowerCase() === name.toLowerCase());
+		next[known ?? name] = weight;
+	}
+	return next;
+}
 
 /**
- * POST /api/tune
- * Accepts a natural language message, parses it into preference changes,
- * applies them, and returns Pip's response.
- *
- * Request body: { message: string }
- * Response: { response: string, changes: object }
+ * POST /api/tune { message }
+ * Works out what he wants, remembers it, and answers as Pip.
+ * This doesn't pick today's stories again: POST /api/batch?retune=true does.
  */
 export const POST: RequestHandler = async ({ request }) => {
+	const body = await request.json().catch(() => null);
+	const message = typeof body?.message === 'string' ? body.message.trim() : '';
+	if (!message) return json({ error: 'You didn’t say nothin’, gov’nor!' }, { status: 400 });
+	if (message.length > LONGEST_MESSAGE) {
+		return json({ error: 'That’s a lot to remember, gov’nor! Can ya say it shorter?' }, { status: 400 });
+	}
+
 	try {
-		const { message } = await request.json();
+		const prefs = await getPreferences();
+		const [sources, recent] = await Promise.all([
+			prisma.source.findMany({
+				where: { enabled: true },
+				select: { id: true, name: true, category: true },
+				orderBy: { name: 'asc' }
+			}),
+			prisma.tuningLog.findMany({ orderBy: { createdAt: 'desc' }, take: REMEMBERED })
+		]);
 
-		if (!message || typeof message !== 'string' || message.trim().length === 0) {
-			return json({ error: 'Message is required' }, { status: 400 });
-		}
+		const result = await parseTuningRequest(message, { prefs, sources, recent: recent.reverse() });
+		const wanted: Preferences = result.startOver
+			? STARTERS
+			: {
+					interests: change(prefs.interests, result.interests),
+					sourceWeights: change(prefs.sourceWeights, result.sourceWeights),
+					moodBalance: result.moodBalance ?? prefs.moodBalance,
+					preferLongForm: result.preferLongForm ?? prefs.preferLongForm,
+					preferVisual: result.preferVisual ?? prefs.preferVisual
+				};
+		const saved = await savePreferences(wanted);
 
-		// Load current preferences
-		const prefs = await prisma.userPreferences.findUnique({
-			where: { id: 'default' }
-		});
+		const { reply, ...parsed } = result;
+		await prisma.tuningLog.create({ data: { input: message, parsed: JSON.stringify(parsed), response: reply } });
 
-		if (!prefs) {
-			return json({ error: 'Preferences not initialized' }, { status: 500 });
-		}
-
-		// Load available sources (so Claude can match source names to IDs)
-		const sources = await prisma.source.findMany({
-			select: { id: true, name: true, category: true },
-			where: { enabled: true },
-			orderBy: { name: 'asc' }
-		});
-
-		// Load recent tuning history for conversation context
-		const recentLogs = await prisma.tuningLog.findMany({
-			orderBy: { createdAt: 'desc' },
-			take: 5
-		});
-
-		const context: TuningContext = {
-			currentPreferences: {
-				interests: JSON.parse(prefs.interests),
-				sourceWeights: JSON.parse(prefs.sourceWeights),
-				moodBalance: prefs.moodBalance,
-				preferLongForm: prefs.preferLongForm,
-				preferVisual: prefs.preferVisual
-			},
-			availableSources: sources,
-			recentTuning: recentLogs.reverse().map((log) => ({
-				input: log.input,
-				parsed: log.parsed,
-				response: log.response
-			}))
-		};
-
-		// Parse the tuning request
-		const result = await parseTuningRequest(message.trim(), context);
-
-		// Apply changes to preferences
-		const updates: Record<string, unknown> = {};
-
-		if (result.changes.interests !== undefined) {
-			// Merge with existing interests
-			const current = JSON.parse(prefs.interests) as Record<string, number>;
-			for (const [topic, weight] of Object.entries(result.changes.interests)) {
-				if (weight === 0) {
-					delete current[topic];
-				} else {
-					current[topic] = weight;
-				}
-			}
-			updates.interests = JSON.stringify(current);
-		}
-
-		if (result.changes.sourceWeights !== undefined) {
-			// Merge with existing source weights
-			const current = JSON.parse(prefs.sourceWeights) as Record<string, number>;
-			for (const [sourceId, weight] of Object.entries(result.changes.sourceWeights)) {
-				if (weight === 0) {
-					delete current[sourceId];
-				} else {
-					current[sourceId] = weight;
-				}
-			}
-			updates.sourceWeights = JSON.stringify(current);
-		}
-
-		if (result.changes.moodBalance !== undefined) {
-			updates.moodBalance = Math.max(-1, Math.min(1, result.changes.moodBalance));
-		}
-
-		if (result.changes.preferLongForm !== undefined) {
-			updates.preferLongForm = result.changes.preferLongForm;
-		}
-
-		if (result.changes.preferVisual !== undefined) {
-			updates.preferVisual = result.changes.preferVisual;
-		}
-
-		// Update preferences if there are changes
-		if (Object.keys(updates).length > 0) {
-			await prisma.userPreferences.update({
-				where: { id: 'default' },
-				data: updates
-			});
-		}
-
-		// Log the tuning interaction
-		await prisma.tuningLog.create({
-			data: {
-				input: message.trim(),
-				parsed: JSON.stringify(result.changes),
-				response: result.response
-			}
-		});
-
-		return json({
-			response: result.response,
-			changes: result.changes
-		});
+		return json({ reply, changed: !same(saved, prefs), preferences: saved });
 	} catch (error) {
-		console.error('Error processing tuning request:', error);
-		return json(
-			{
-				error: 'Failed to process tuning request',
-				response: "Blimey, somethin' went wrong on me end, gov'nor. Give it another go?"
-			},
-			{ status: 500 }
-		);
+		console.error('Error tuning:', error);
+		if (error instanceof NoKeyError || error instanceof Anthropic.AuthenticationError) {
+			return json(
+				{ error: 'I can’t think straight without me Claude key, gov’nor. Check ANTHROPIC_API_KEY where Newsboy’s set up.' },
+				{ status: 503 }
+			);
+		}
+		return json({ error: 'Blimey, I didn’t catch that, gov’nor. Say it again?' }, { status: 502 });
 	}
 };
+
+function same(a: Preferences, b: Preferences): boolean {
+	const tidy = (prefs: Preferences) =>
+		JSON.stringify([
+			Object.entries(prefs.interests).sort(([x], [y]) => x.localeCompare(y)),
+			Object.entries(prefs.sourceWeights).sort(([x], [y]) => x.localeCompare(y)),
+			prefs.moodBalance,
+			prefs.preferLongForm,
+			prefs.preferVisual
+		]);
+	return tidy(a) === tidy(b);
+}

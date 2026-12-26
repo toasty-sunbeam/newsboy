@@ -152,7 +152,7 @@ Instead of traditional preference controls (sliders, upvote/downvote, topic chec
 
 ```
 UserPreferences
-  - interests: WeightedTopic[]        # "robotics": 0.8, "politics": 0.2
+  - interests: WeightedTopic[]        # "robotics": 0.8, "politics": -0.6 (-1 none at all … 1 lots)
   - sourceWeights: SourceWeight[]     # per-feed boost/suppress
   - moodBalance: number               # -1 (serious) to +1 (uplifting)
   - formatPreferences: {
@@ -189,6 +189,19 @@ System: Partially reverts previous adjustment, finds middle ground.
 Response: "Understood—I'll keep some substantive AI coverage, 
 just skip the pure doom pieces."
 ```
+
+### How It's Built
+
+- `TalkToPip.svelte` (front page) sends what you said to `POST /api/tune`. Claude Haiku turns it into changed
+  weights and Pip's reply, using what he already knows and your last 5 chats.
+- The page then calls `POST /api/batch?retune=true`, which picks today's stories again straight away. Stories already
+  on the page get a small head start, so only what no longer suits is swapped.
+- Claude rates each candidate story 0–10 against your tastes (`rateStories`), so "robotics" finds a story about a robot
+  arm. `scoring.ts` adds source weight, freshness and a little for having a picture; `paper.ts` picks the best 46 and
+  goes easy on any one source. If Claude can't be reached, Pip matches words instead and says so.
+- "Less of it" moves stories down. Only "none of it" (-1) keeps them out.
+- Settings → "What Pip knows about ya" shows every taste with a button to forget it, your last chats, and "Start over".
+- Not built: timing rules ("webcomics in the morning"), and learning from what you click.
 
 ### Implementation Notes
 
@@ -240,7 +253,7 @@ Single process handles everything:
 1. Fetch all RSS feeds
 2. Parse and dedupe articles
 3. Score and rank by user preferences
-4. Select top ~24 articles for tomorrow
+4. Select the best 46 articles for the day just starting (2 an hour, 1 AM to 11 PM)
 5. For each article without an image → call Replicate SD 1.5, save crayon URL
 6. Generate daily briefing via Claude Haiku
 7. Save everything to SQLite
@@ -416,7 +429,7 @@ PUT  /api/settings          # Update settings
    - claude.ts implementation with generateDailyBriefing function
    - Uses Claude Haiku for cost efficiency (~$0.50/month)
    - Generates Pip's cockney briefing for top 3 articles
-   - Integrated into nightly batch process (generateBriefingForTomorrow)
+   - Integrated into nightly batch process (generateBriefingForToday)
    - Manual trigger via POST /api/batch?briefing=true
    - API endpoints: GET /api/briefing, GET /api/briefing/:date, GET /api/briefing?all=true
    - BriefingCard component (Pip's dialogue box)
@@ -426,10 +439,10 @@ PUT  /api/settings          # Update settings
 11. [ ] Briefing history browsing
 
 ### Phase 3: Conversational Tuning
-12. [ ] Preference profile storage
-13. [ ] Tuning endpoint (parse intent, update prefs)
-14. [ ] Pip-voiced responses
-15. [ ] Apply preferences to article scoring
+12. ✅ Preference profile storage
+13. ✅ Tuning endpoint (parse intent, update prefs)
+14. ✅ Pip-voiced responses
+15. ✅ Apply preferences to article scoring
 
 ### Phase 4: Polish
 16. [ ] Settings UI (manage sources, drip rate)
@@ -461,10 +474,10 @@ PUT  /api/settings          # Update settings
 - [x] **Daily briefing: Pip's top 3 picks with cockney summaries** — integrated with Claude Haiku
 - [ ] Briefing history: browse past days
 - [x] **Crayon drawings for image-less articles (Replicate SD 1.5)** — with feature flag and playground
-- [ ] Text input for natural language preference adjustment
-- [ ] Claude API (Haiku) for intent parsing
-- [ ] Pip-voiced responses for tuning
-- [ ] Preference profile storage and application
+- [x] Text input for natural language preference adjustment
+- [x] Claude API (Haiku) for intent parsing
+- [x] Pip-voiced responses for tuning
+- [x] Preference profile storage and application
 - [ ] "Tip Pip" interaction (fun feedback mechanism)
 
 ### Phase 3: Personalization & Polish
@@ -744,7 +757,7 @@ model DailySlot {
 
 model UserPreferences {
   id               String   @id @default("default")
-  interests        String   @default("{}") // JSON: {"robotics": 0.8, "politics": 0.2}
+  interests        String   @default("{}") // JSON: {"robotics": 0.8, "politics": -0.6}
   sourceWeights    String   @default("{}") // JSON: per-source boost/suppress
   moodBalance      Float    @default(0)    // -1 (serious) to +1 (uplifting)
   preferLongForm   Boolean  @default(false)
@@ -781,15 +794,16 @@ newsboy/
 │   │   ├── server/
 │   │   │   ├── batch.ts        # Nightly job orchestration (TODO)
 │   │   │   ├── rss.ts          # RSS fetch and parse (TODO)
-│   │   │   ├── scoring.ts      # Article ranking (TODO)
+│   │   │   ├── scoring.ts      # Article ranking
+│   │   │   ├── paper.ts        # Picks each day's stories
 │   │   │   ├── replicate.ts    # Crayon generation (TODO)
-│   │   │   ├── claude.ts       # Briefing + tuning (TODO)
+│   │   │   ├── claude.ts       # Briefing, tuning, rating stories
 │   │   │   └── db.ts           # Prisma client with libsql adapter
 │   │   └── components/
 │   │       ├── ArticleCard.svelte     (TODO)
 │   │       ├── BriefingCard.svelte    (TODO)
 │   │       ├── CaughtUp.svelte        (TODO)
-│   │       └── TuningInput.svelte     (TODO)
+│   │       └── TalkToPip.svelte
 │   └── routes/
 │       ├── +page.svelte        # Main feed (welcome page for now)
 │       ├── settings/

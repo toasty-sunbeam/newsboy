@@ -1,7 +1,9 @@
 // Lightweight cron scheduler for nightly batch job
 // Uses native JavaScript timers - no external dependencies needed
 
-import { fetchAllFeeds, createDailySlotsForTomorrow, createDailySlotsForToday } from './batch';
+import { fetchAllFeeds, generateBriefingForToday } from './batch';
+import { prisma } from './db';
+import { makePaper, startOfToday } from './paper';
 
 // Configuration
 const BATCH_HOUR = 0; // Midnight (0-23)
@@ -39,23 +41,19 @@ function shouldRunBatch(): boolean {
 }
 
 /**
- * Run the batch job
- * @param forToday - If true, create slots for today (useful for manual triggers). Default: create slots for tomorrow.
+ * Run the batch job: fetch the news, make today's paper, write Pip's briefing
+ * @param replace - Make today's paper again if there already is one. At midnight none of it has been read yet.
  */
-async function runBatch(forToday = false): Promise<void> {
+async function runBatch(replace: boolean): Promise<void> {
 	const today = getTodayString();
 
 	console.log(`\n🗞️  Pip's starting his rounds! (${new Date().toISOString()})`);
 
 	try {
 		await fetchAllFeeds();
-
-		// Create daily slots
-		if (forToday) {
-			await createDailySlotsForToday();
-		} else {
-			await createDailySlotsForTomorrow();
-		}
+		const paper = await makePaper({ replace });
+		const briefed = await prisma.dailyBriefing.count({ where: { date: startOfToday() } });
+		if (paper.created > 0 || briefed === 0) await generateBriefingForToday();
 
 		lastRunDate = today;
 		console.log(`\n🗞️  All done! Pip's having a rest.`);
@@ -83,7 +81,7 @@ export function startNightlyBatch(): void {
 	// Check immediately on startup (in case server restarts after scheduled time)
 	if (shouldRunBatch()) {
 		console.log('📅 Batch time detected on startup, running now...');
-		runBatch();
+		runBatch(true);
 	} else {
 		// Calculate time until next batch
 		const now = new Date();
@@ -99,7 +97,7 @@ export function startNightlyBatch(): void {
 	// Check every minute if it's time to run
 	checkInterval = setInterval(() => {
 		if (shouldRunBatch()) {
-			runBatch();
+			runBatch(true);
 		}
 	}, CHECK_INTERVAL_MS);
 
@@ -121,12 +119,11 @@ export function stopNightlyBatch(): void {
 
 /**
  * Manually trigger the batch job (for testing or manual runs)
- * Creates slots for today so articles are immediately visible
+ * Leaves today's paper alone if it's already made
  */
 export async function triggerBatchNow(): Promise<void> {
 	console.log('📅 Manual batch trigger requested');
-	// Use forToday=true so articles are immediately visible after manual trigger
-	await runBatch(true);
+	await runBatch(false);
 }
 
 /**

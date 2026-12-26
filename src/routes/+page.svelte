@@ -5,6 +5,7 @@
 	import PipSays from '$lib/components/PipSays.svelte';
 	import Satchel from '$lib/components/Satchel.svelte';
 	import Street from '$lib/components/Street.svelte';
+	import TalkToPip from '$lib/components/TalkToPip.svelte';
 	import { greeting, oclock } from '$lib/time';
 	import type { Briefing, DripStatus, FeedArticle, Saved } from '$lib/types';
 	import { normalizeUrl } from '$lib/url';
@@ -97,19 +98,30 @@
 		}
 	}
 
-	async function loadFeed() {
+	async function getFeed() {
 		// ?test=caughtup shows the whole day at once
 		const test = new URLSearchParams(window.location.search).get('test');
+		const response = await fetch(test ? `/api/feed?test=${encodeURIComponent(test)}` : '/api/feed');
+		const data = await response.json();
+		if (!response.ok) throw new Error(data.error);
+		articles = data.articles;
+		drip = data.drip ?? null;
+	}
+
+	async function loadFeed() {
 		try {
-			const response = await fetch(test ? `/api/feed?test=${encodeURIComponent(test)}` : '/api/feed');
-			const data = await response.json();
-			if (!response.ok) throw new Error(data.error);
-			articles = data.articles;
-			drip = data.drip ?? null;
+			await getFeed();
 		} catch (err) {
 			console.error('Error loading feed:', err);
 			error = 'I couldn’t get hold of the news.';
 		}
+	}
+
+	/** Pip has picked again: show the new paper, and count what wasn't on the page before */
+	async function showNewPicks(): Promise<number> {
+		const before = new Set(articles.map((article) => article.id));
+		await Promise.all([getFeed(), loadBriefing()]);
+		return articles.filter((article) => !before.has(article.id)).length;
 	}
 
 	async function loadBriefing() {
@@ -259,10 +271,12 @@
 			{#if briefing}
 				<BriefingCard {briefing}>
 					<p class="delivery">{delivery}</p>
+					<TalkToPip onrepicked={showNewPicks} />
 				</BriefingCard>
 			{:else}
 				<PipSays heading="“{greeting()} gov’nor! Here’s yer paper.”">
 					<p class="delivery">{delivery}</p>
+					<TalkToPip onrepicked={showNewPicks} />
 				</PipSays>
 			{/if}
 

@@ -26,14 +26,18 @@ src/lib/server/
   batch.ts               — Nightly job (RSS fetch, scoring, crayon gen, briefing)
   rss.ts                 — RSS parsing utilities
   replicate.ts           — Crayon drawing generation
-  claude.ts              — Pip's voice (briefings, tuning responses)
+  claude.ts              — Everything sent to Claude: briefings, tuning replies, rating stories
+  preferences.ts         — The gov'nor's tastes: load, save, what Pip starts with
+  scoring.ts             — Scores stories against those tastes (Claude, or word matching if it can't be reached)
+  paper.ts               — Picks the day's stories and what hour each appears
   db.ts                  — Prisma client with libsql adapter
 src/routes/
   +page.svelte           — Main feed UI
   settings/+page.svelte  — Category-based feed management
   api/feed/+server.ts    — Feed endpoints
   api/briefing/+server.ts — Briefing endpoints
-  api/tune/+server.ts    — Conversational tuning
+  api/tune/+server.ts    — Conversational tuning (then POST api/batch?retune=true re-picks today's stories)
+  api/preferences/+server.ts — See, change or reset what Pip knows
   api/sources/+server.ts — Source management (list, add, delete, toggle)
   api/sources/bulk/+server.ts — Bulk feed addition
   api/saved/+server.ts   — Pip's satchel: list and save pages (any URL, not just articles)
@@ -42,7 +46,7 @@ src/lib/share.ts         — Reads those links; builds the "Send to Pip" bookmar
 static/app/              — Web app manifest (Android Share menu) and icons
 src/app.css              — The pixel look: colours, .px-box, .px-btn, .px-input, .font-pixel
 src/lib/components/      — Street (header), PipSays (dialogue box), ArticleCard, BriefingCard,
-                           Satchel (saved list), PixelImage (photo → pixel art, sharp on hover)
+                           TalkToPip (tuning box), Tastes (what Pip knows, on Settings), Satchel (saved list), PixelImage (photo → pixel art, sharp on hover)
 src/lib/assets/pixel/    — Pip and street artwork (draw at native size, image-rendering: pixelated)
 ```
 
