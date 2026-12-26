@@ -2,7 +2,13 @@
 export default {
 	content: ['./src/**/*.{html,js,svelte,ts}'],
 	theme: {
-		extend: {}
+		extend: {
+			colors: {
+				ink: '#3b2430',
+				paper: '#fff6e2',
+				gold: '#ffd87a'
+			}
+		}
 	},
 	plugins: []
 };

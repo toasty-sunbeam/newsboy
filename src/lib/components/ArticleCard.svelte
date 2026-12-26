@@ -1,129 +1,184 @@
 <script lang="ts">
-	import type { Article, Source } from '@prisma/client';
+	import PixelImage from './PixelImage.svelte';
+	import scene from '$lib/assets/pixel/scene.png';
+	import type { FeedArticle } from '$lib/types';
+	import { shortDate } from '$lib/time';
 
-	export let article: Article & { source: Source };
+	let {
+		article,
+		saved,
+		busy = false,
+		ontoggle
+	}: { article: FeedArticle; saved: boolean; busy?: boolean; ontoggle: () => void } = $props();
 
-	// Calculate reading time display
-	const readTime = article.readingTimeMinutes
-		? `${article.readingTimeMinutes} min read`
-		: '';
+	const TAG_COLOURS = ['#1f6e5c', '#a8432a', '#7d5a9e', '#2d5f86', '#8a4a16'];
 
-	// Determine which image to use
-	const imageUrl = article.heroImageUrl || article.crayonImageUrl;
-
-	// Format published date
-	const publishedDate = article.publishedAt
-		? new Date(article.publishedAt).toLocaleDateString('en-US', {
-			month: 'short',
-			day: 'numeric',
-			year: 'numeric'
-		})
-		: '';
-
-	// Parse topics from JSON string
-	let topics: string[] = [];
-	if (article.topics) {
-		try {
-			topics = JSON.parse(article.topics);
-		} catch {
-			topics = [];
-		}
+	function hash(text: string): number {
+		let n = 0;
+		for (const char of text) n = (n * 31 + char.charCodeAt(0)) >>> 0;
+		return n;
 	}
+
+	const comic = $derived(article.contentType === 'webcomic');
+	const drawnByPip = $derived(!article.heroImageUrl && !!article.crayonImageUrl);
+	const image = $derived(article.heroImageUrl || article.crayonImageUrl);
+	const category = $derived(article.source.category === 'Uncategorized' ? '' : article.source.category);
+	const detail = $derived(
+		article.readingTimeMinutes
+			? `${article.readingTimeMinutes}\u00a0min`
+			: article.publishedAt
+				? shortDate(article.publishedAt).replace(/ /g, '\u00a0')
+				: ''
+	);
 </script>
 
-<a
-	href={article.url}
-	target="_blank"
-	rel="noopener noreferrer"
-	class="block bg-white rounded-lg shadow-md hover:shadow-xl transition-shadow duration-200 overflow-hidden group"
->
-	<!-- Image section -->
-	{#if imageUrl}
-		<div class="relative overflow-hidden">
-			<img
-				src={imageUrl}
-				alt={article.title}
-				class="w-full h-64 object-cover group-hover:scale-105 transition-transform duration-200"
-			/>
+{#snippet street()}
+	<!-- No picture: a stretch of Pip's street, a different bit for each story -->
+	<div
+		class="street pixelated"
+		style:background-image="url({scene})"
+		style:background-position="{-(hash(article.id) % 1920)}px bottom"
+	></div>
+{/snippet}
 
-			<!-- Crayon attribution if using Pip's drawing -->
-			{#if article.crayonImageUrl && !article.heroImageUrl}
-				<div class="absolute bottom-2 right-2 bg-black bg-opacity-60 text-white text-xs px-2 py-1 rounded">
-					✏️ Drawn by Pip
-				</div>
-			{/if}
-
-			<!-- Content type badge (for webcomics) -->
-			{#if article.contentType === 'webcomic'}
-				<div class="absolute top-2 left-2 bg-purple-500 text-white text-xs font-bold px-2 py-1 rounded">
-					COMIC
-				</div>
-			{/if}
-		</div>
-	{:else}
-		<!-- Placeholder for articles without images -->
-		<div class="relative h-48 bg-gradient-to-br from-amber-50 via-orange-50 to-yellow-50 flex items-center justify-center overflow-hidden">
-			<!-- Decorative crayon strokes background -->
-			<div class="absolute inset-0 opacity-10">
-				<svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-					<path d="M10,30 Q50,10 90,30 T170,30" stroke="#f59e0b" stroke-width="3" fill="none" opacity="0.3"/>
-					<path d="M20,80 Q60,60 100,80 T180,80" stroke="#ef4444" stroke-width="3" fill="none" opacity="0.3"/>
-					<path d="M30,130 Q70,110 110,130 T190,130" stroke="#3b82f6" stroke-width="3" fill="none" opacity="0.3"/>
-				</svg>
-			</div>
-
-			<!-- Pip's message -->
-			<div class="relative text-center px-6">
-				<div class="text-4xl mb-2">🖍️</div>
-				<p class="text-amber-700 font-medium text-sm">Pip's workin' on a drawin' for this one!</p>
-			</div>
-		</div>
-	{/if}
-
-	<!-- Content section -->
-	<div class="p-4">
-		<!-- Source and date -->
-		<div class="flex items-center justify-between mb-2 text-sm text-gray-500">
-			<span class="font-medium text-amber-600">{article.source.name}</span>
-			{#if publishedDate}
-				<span>{publishedDate}</span>
-			{/if}
-		</div>
-
-		<!-- Title -->
-		<h2 class="text-xl font-bold text-gray-800 mb-2 line-clamp-3 group-hover:text-amber-600 transition-colors">
-			{article.title}
-		</h2>
-
-		<!-- Excerpt -->
-		{#if article.excerpt}
-			<p class="text-gray-600 text-sm line-clamp-3 mb-3">
-				{article.excerpt}
-			</p>
+<article class="px-box reveals-photo">
+	<div class="picture" class:comic>
+		{#if image && comic}
+			<img class="strip" src={image} alt="" loading="lazy" referrerpolicy="no-referrer" />
+		{:else if image}
+			<PixelImage src={image} sharp={drawnByPip} fallback={street} />
+		{:else}
+			{@render street()}
 		{/if}
+		{#if category}
+			<span class="tag font-pixel" style:background={TAG_COLOURS[hash(category) % TAG_COLOURS.length]}>{category}</span>
+		{/if}
+		{#if drawnByPip}
+			<span class="tag right font-pixel">Drawn by Pip</span>
+		{/if}
+	</div>
 
-		<!-- Footer: topics and reading time -->
-		<div class="flex items-center justify-between text-sm">
-			<div class="flex flex-wrap gap-1">
-				{#each topics.slice(0, 2) as topic}
-					<span class="bg-gray-100 text-gray-600 px-2 py-1 rounded text-xs">
-						{topic}
-					</span>
-				{/each}
-			</div>
-			{#if readTime}
-				<span class="text-gray-500">{readTime}</span>
-			{/if}
+	<div class="words">
+		<h2 class="font-pixel">
+			<a href={article.url} target="_blank" rel="noopener noreferrer">{article.title}</a>
+		</h2>
+		{#if article.excerpt}
+			<p class="excerpt">{article.excerpt}</p>
+		{/if}
+		<div class="foot">
+			<span>{[article.source.name, detail].filter(Boolean).join(', ')}</span>
+			<button
+				type="button"
+				class="px-btn save"
+				class:red={saved}
+				disabled={busy}
+				aria-label="{saved ? 'Remove from saved' : 'Save for later'}: {article.title}"
+				onclick={ontoggle}
+			>
+				<svg width="16" height="18" viewBox="0 0 16 18" aria-hidden="true">
+					<path
+						d="M2 1.5h12v14.5l-6 -4.5 -6 4.5z"
+						fill={saved ? 'currentColor' : 'none'}
+						stroke="currentColor"
+						stroke-width="2.2"
+						stroke-linejoin="round"
+					/>
+				</svg>
+				{saved ? 'Saved' : 'Save'}
+			</button>
 		</div>
 	</div>
-</a>
+</article>
 
 <style>
-	/* Tailwind's line-clamp utilities */
-	.line-clamp-3 {
+	article {
+		position: relative;
+		margin: 4px;
+	}
+	.picture {
+		position: relative;
+		aspect-ratio: 16 / 9;
+		overflow: hidden;
+		border-bottom: 4px solid var(--ink);
+	}
+	/* Comics keep their own shape, up to a point */
+	.picture.comic {
+		aspect-ratio: auto;
+		min-height: 120px;
+		max-height: 560px;
+		background: #fff;
+	}
+	.strip {
+		width: 100%;
+		height: auto;
+	}
+	.street {
+		width: 100%;
+		height: 100%;
+		background-repeat: repeat-x;
+	}
+	.tag {
+		position: absolute;
+		left: 0;
+		bottom: 0;
+		padding: 4px 12px 5px;
+		color: #fff;
+		font-size: 22px;
+		line-height: 1.2;
+	}
+	.tag.right {
+		left: auto;
+		right: 0;
+		background: var(--ink);
+	}
+	.words {
+		padding: 14px 16px;
+	}
+	h2 {
+		margin-bottom: 6px;
+		font-size: 30px;
+		line-height: 1.14;
+		overflow-wrap: anywhere;
+	}
+	/* The whole card opens the story; the Save button sits on top */
+	h2 a::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+	}
+	article:hover h2 a {
+		text-decoration: underline;
+		text-decoration-thickness: 2px;
+		text-underline-offset: 3px;
+	}
+	.excerpt {
 		display: -webkit-box;
 		-webkit-line-clamp: 3;
+		line-clamp: 3;
 		-webkit-box-orient: vertical;
 		overflow: hidden;
+		font-size: 16px;
+		line-height: 1.42;
+		color: var(--soft-ink);
+		overflow-wrap: anywhere;
+	}
+	.foot {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		margin-top: 12px;
+		font-size: 14.5px;
+		line-height: 1.3;
+		font-weight: 700;
+		color: var(--faded-ink);
+	}
+	.save {
+		position: relative;
+		z-index: 1;
+		flex: none;
+		margin: 4px;
+		padding: 0 14px;
+		font-size: 23px;
 	}
 </style>

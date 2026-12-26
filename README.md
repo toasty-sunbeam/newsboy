@@ -35,7 +35,6 @@ Copy `.env.example` to `.env` and add your API keys:
 DATABASE_URL="file:./newsboy.db"
 ANTHROPIC_API_KEY="sk-ant-..."      # For Pip's voice (Claude Haiku)
 REPLICATE_API_TOKEN="r8_..."        # For crayon drawings (SD 1.5)
-UNSPLASH_ACCESS_KEY="..."           # For "caught up" state images
 ```
 
 ### 4. Run Development Server
@@ -89,7 +88,7 @@ bun run batch           # Manually run nightly job (when implemented)
 - **Framework**: SvelteKit (full-stack)
 - **Database**: SQLite via Prisma
 - **Styling**: Tailwind CSS
-- **APIs**: Claude (Haiku), Replicate (SD 1.5), Unsplash
+- **APIs**: Claude (Haiku), Replicate (SD 1.5)
 
 ## Database Schema
 

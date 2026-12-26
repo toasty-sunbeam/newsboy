@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import Street from '$lib/components/Street.svelte';
+	import { pixelPictures } from '$lib/pixelPictures.svelte';
 
 	interface Source {
 		id: string;
@@ -23,7 +25,6 @@
 
 	let categories: CategoryGroup[] = $state([]);
 	let newCategoryName = $state('');
-	let isCreatingCategory = $state(false);
 	let loading = $state(true);
 	let message = $state('');
 	let messageType: 'success' | 'error' = $state('success');
@@ -94,7 +95,6 @@
 
 		categories.sort((a, b) => a.name.localeCompare(b.name));
 		newCategoryName = '';
-		isCreatingCategory = false;
 	}
 
 	async function addFeedsToCategory(category: CategoryGroup) {
@@ -238,225 +238,296 @@
 	}
 </script>
 
-<div class="min-h-screen bg-gradient-to-br from-amber-50 to-orange-100">
-	<div class="container mx-auto px-4 py-8">
-		<!-- Header -->
-		<div class="mb-8">
-			<div class="flex items-center justify-between mb-4">
-				<a href="/" class="text-amber-700 hover:text-amber-900 inline-block">← Back to Feed</a>
-				<a href="/crayon-playground" class="text-purple-700 hover:text-purple-900 inline-block">
-					🖍️ Crayon Playground →
-				</a>
-			</div>
-			<h1 class="text-4xl font-bold text-gray-800">Feed Settings</h1>
-			<p class="text-gray-600 mt-2 font-serif italic">
-				"Right then, let's get yer feeds sorted by category, gov'nor!"
-			</p>
-		</div>
+<svelte:head><title>Settings · Newsboy</title></svelte:head>
 
-		<!-- Messages -->
+<Street title="Settings" small>
+	<a href="/" class="px-btn plain">Back</a>
+</Street>
+
+<main>
+	<div role="status">
+		<p class="intro font-pixel">“Right then, let’s get yer feeds sorted, gov’nor!”</p>
 		{#if message}
-			<div
-				class="mb-6 p-4 rounded-lg border-2 {messageType === 'success'
-					? 'bg-green-50 border-green-200 text-green-800'
-					: 'bg-red-50 border-red-200 text-red-800'}"
-			>
-				{messageType === 'success' ? '✅' : '❌'}
-				{message}
-			</div>
-		{/if}
-
-		<!-- Feed Actions -->
-		<div class="mb-8 bg-white rounded-lg shadow-lg p-6 border-4 border-green-200">
-			<h2 class="text-xl font-bold text-gray-800 mb-4">Feed Actions</h2>
-			<div class="flex flex-wrap gap-4">
-				<button
-					onclick={regenerateFeed}
-					disabled={isRegenerating}
-					class="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-				>
-					{isRegenerating ? '🔄 Regenerating...' : '🔄 Regenerate Today\'s Feed'}
-				</button>
-				<button
-					onclick={fetchFeeds}
-					disabled={isFetchingFeeds}
-					class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-				>
-					{isFetchingFeeds ? '📰 Fetching...' : '📰 Fetch New Articles'}
-				</button>
-				<button
-					onclick={generateCrayons}
-					disabled={isGeneratingCrayons}
-					class="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-				>
-					{isGeneratingCrayons ? '🖍️ Drawing...' : '🖍️ Generate Crayon Drawings'}
-				</button>
-			</div>
-			<p class="text-sm text-gray-500 mt-3">
-				<strong>Regenerate:</strong> Clears today's feed and picks new articles from what's already fetched, then generates crayon drawings.<br />
-				<strong>Fetch:</strong> Downloads new articles from all your RSS feeds, creates today's feed, then generates crayon drawings.<br />
-				<strong>Generate Crayons:</strong> Creates Pip's hand-drawn illustrations for articles without images (uses Replicate API).
-			</p>
-		</div>
-
-		<!-- Loading State -->
-		{#if loading}
-			<div class="text-center py-12 text-gray-600">Loading feeds...</div>
-		{:else}
-			<!-- Categories -->
-			<div class="space-y-6">
-				{#each categories as category (category.name)}
-					<div class="bg-white rounded-lg shadow-lg p-6 border-4 border-amber-200">
-						<h2 class="text-2xl font-bold text-gray-800 mb-4">
-							{category.name}
-							<span class="text-sm font-normal text-gray-500">
-								({category.feeds.length} feeds)
-							</span>
-						</h2>
-
-						<!-- Existing Feeds -->
-						{#if category.feeds.length > 0}
-							<div class="space-y-2 mb-4">
-								{#each category.feeds as source (source.id)}
-									<div
-										class="flex items-center justify-between p-3 rounded-lg border-2 {source.enabled
-											? 'border-gray-200 bg-white'
-											: 'border-gray-100 bg-gray-50 opacity-60'}"
-									>
-										<div class="flex-1">
-											<div class="flex items-center gap-2">
-												<h3 class="font-semibold text-gray-800">{source.name}</h3>
-												<span
-													class="text-xs px-2 py-1 rounded-full {source.contentType ===
-													'webcomic'
-														? 'bg-purple-100 text-purple-700'
-														: 'bg-blue-100 text-blue-700'}"
-												>
-													{source.contentType}
-												</span>
-											</div>
-											<p class="text-sm text-gray-500 truncate mt-1">{source.feedUrl}</p>
-											{#if source.lastError}
-												<p class="text-sm text-red-600 mt-1">⚠ {source.lastError}</p>
-											{:else if source.lastFetchedAt}
-												<p class="text-xs text-gray-400 mt-1">
-													{source.lastItemCount ?? 0} items · last fetched {new Date(source.lastFetchedAt).toLocaleString()}
-												</p>
-											{/if}
-										</div>
-
-										<div class="flex items-center gap-2 ml-4">
-											<button
-												onclick={() => toggleSource(source)}
-												class="px-3 py-1 rounded-lg text-sm font-medium {source.enabled
-													? 'bg-amber-100 text-amber-700 hover:bg-amber-200'
-													: 'bg-green-100 text-green-700 hover:bg-green-200'}"
-											>
-												{source.enabled ? 'Disable' : 'Enable'}
-											</button>
-											<button
-												onclick={() => deleteSource(source)}
-												class="px-3 py-1 rounded-lg text-sm font-medium bg-red-100 text-red-700 hover:bg-red-200"
-											>
-												Delete
-											</button>
-										</div>
-									</div>
-								{/each}
-							</div>
-						{/if}
-
-						<!-- Add Feeds Section -->
-						{#if category.isAdding}
-							<div class="bg-amber-50 p-4 rounded-lg border-2 border-amber-200">
-								<label for="feeds-input-{category.name}" class="block text-sm font-semibold text-gray-700 mb-2">
-									Paste RSS feed URLs (one per line):
-								</label>
-								<textarea
-									id="feeds-input-{category.name}"
-									bind:value={category.newFeedsText}
-									placeholder="https://example.com/feed.xml&#10;https://another.com/rss"
-									rows="6"
-									class="w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-amber-500 focus:outline-none font-mono text-sm"
-								></textarea>
-								<div class="flex gap-2 mt-3">
-									<button
-										onclick={() => addFeedsToCategory(category)}
-										class="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 font-medium"
-									>
-										Add Feeds
-									</button>
-									<button
-										onclick={() => (category.isAdding = false)}
-										class="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 font-medium"
-									>
-										Cancel
-									</button>
-								</div>
-							</div>
-						{:else}
-							<button
-								onclick={() => (category.isAdding = true)}
-								class="text-amber-600 hover:text-amber-700 font-medium text-sm"
-							>
-								+ Add feeds to this category
-							</button>
-						{/if}
-					</div>
-				{/each}
-
-				<!-- Create New Category -->
-				<div class="bg-white rounded-lg shadow-lg p-6 border-4 border-blue-200">
-					<h2 class="text-xl font-bold text-gray-800 mb-4">Create New Category</h2>
-
-					{#if isCreatingCategory}
-						<div class="flex gap-2">
-							<input
-								bind:value={newCategoryName}
-								placeholder="Category name (e.g., Politics, Gaming)"
-								class="flex-1 px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none"
-								onkeydown={(e) => e.key === 'Enter' && createCategory()}
-							/>
-							<button
-								onclick={createCategory}
-								class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 font-medium"
-							>
-								Create
-							</button>
-							<button
-								onclick={() => (isCreatingCategory = false)}
-								class="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 font-medium"
-							>
-								Cancel
-							</button>
-						</div>
-					{:else}
-						<button
-							onclick={() => (isCreatingCategory = true)}
-							class="text-blue-600 hover:text-blue-700 font-medium"
-						>
-							+ Create a new category
-						</button>
-					{/if}
-
-					<div class="mt-4 text-sm text-gray-600">
-						<p class="font-semibold mb-2">Suggested categories:</p>
-						<div class="flex flex-wrap gap-2">
-							{#each DEFAULT_CATEGORIES as suggestion}
-								<button
-									onclick={() => {
-										newCategoryName = suggestion;
-										isCreatingCategory = true;
-									}}
-									class="px-3 py-1 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 text-sm"
-								>
-									{suggestion}
-								</button>
-							{/each}
-						</div>
-					</div>
-				</div>
-			</div>
+			<p class="message" class:bad={messageType === 'error'}>{message}</p>
 		{/if}
 	</div>
-</div>
+
+	<section class="px-box">
+		<h2 class="font-pixel">Today’s paper</h2>
+		<div class="row">
+			<button class="px-btn" onclick={fetchFeeds} disabled={isFetchingFeeds}>
+				{isFetchingFeeds ? 'Fetchin’…' : 'Fetch new articles'}
+			</button>
+			<button class="px-btn" onclick={regenerateFeed} disabled={isRegenerating}>
+				{isRegenerating ? 'Pickin’…' : 'Pick today’s stories again'}
+			</button>
+			<button class="px-btn" onclick={generateCrayons} disabled={isGeneratingCrayons}>
+				{isGeneratingCrayons ? 'Drawin’…' : 'Draw missing pictures'}
+			</button>
+		</div>
+		<dl>
+			<div><dt>Fetch</dt><dd>Downloads new articles from all your feeds, then makes today’s paper.</dd></div>
+			<div><dt>Pick again</dt><dd>Clears today’s paper and chooses again from what’s already been fetched.</dd></div>
+			<div><dt>Draw</dt><dd>Pip draws a picture for any story without one (uses Replicate, if it’s turned on).</dd></div>
+		</dl>
+		<p class="small"><a class="link" href="/crayon-playground">Crayon playground</a></p>
+	</section>
+
+	<section class="px-box">
+		<h2 class="font-pixel">Pictures</h2>
+		<label class="check">
+			<input type="checkbox" bind:checked={pixelPictures.on} />
+			<span>Turn photos into pixel art. Point at a story to see the real photo.</span>
+		</label>
+		<p class="small">Comics always stay sharp. This setting is remembered in this browser only.</p>
+	</section>
+
+	{#if loading}
+		<p class="intro font-pixel">Lookin’ up yer feeds…</p>
+	{:else}
+		{#each categories as category, index (category.name)}
+			<section class="px-box">
+				<h2 class="font-pixel">
+					{category.name}
+					<span class="count">{category.feeds.length} {category.feeds.length === 1 ? 'feed' : 'feeds'}</span>
+				</h2>
+
+				{#if category.feeds.length > 0}
+					<ul>
+						{#each category.feeds as source (source.id)}
+							<li class:off={!source.enabled}>
+								<div class="feed">
+									<h3>
+										{source.name}
+										{#if source.contentType === 'webcomic'}<span class="kind font-pixel">Comic</span>{/if}
+										{#if !source.enabled}<span class="kind grey font-pixel">Off</span>{/if}
+									</h3>
+									<p class="url">{source.feedUrl}</p>
+									{#if source.lastError}
+										<p class="problem">Couldn’t fetch: {source.lastError}</p>
+									{:else if source.lastFetchedAt}
+										<p class="small">
+											{source.lastItemCount ?? 0} items, last fetched {new Date(source.lastFetchedAt).toLocaleString()}
+										</p>
+									{/if}
+								</div>
+								<div class="row">
+									<button class="px-btn plain" onclick={() => toggleSource(source)} aria-label="Turn {source.enabled ? 'off' : 'on'} {source.name}">
+										Turn {source.enabled ? 'off' : 'on'}
+									</button>
+									<button class="px-btn red" onclick={() => deleteSource(source)} aria-label="Delete {source.name}">Delete</button>
+								</div>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+
+				{#if category.isAdding}
+					<label class="label" for="feeds-input-{index}">Paste feed or website addresses, one per line</label>
+					<textarea
+						id="feeds-input-{index}"
+						class="px-input"
+						bind:value={category.newFeedsText}
+						placeholder="https://example.com/feed.xml&#10;https://another.com"
+						rows="6"
+					></textarea>
+					<div class="row">
+						<button class="px-btn" onclick={() => addFeedsToCategory(category)}>Add feeds</button>
+						<button class="px-btn plain" onclick={() => (category.isAdding = false)}>Cancel</button>
+					</div>
+				{:else}
+					<div class="row">
+						<button class="px-btn plain" onclick={() => (category.isAdding = true)} aria-label="Add feeds to {category.name}">
+							Add feeds
+						</button>
+					</div>
+				{/if}
+			</section>
+		{/each}
+
+		<section class="px-box">
+			<h2 class="font-pixel">New category</h2>
+			<form
+				class="row"
+				onsubmit={(e) => {
+					e.preventDefault();
+					createCategory();
+				}}
+			>
+				<label class="sr-only" for="new-category">Category name</label>
+				<input id="new-category" class="px-input name" bind:value={newCategoryName} placeholder="Politics, Gaming…" />
+				<button type="submit" class="px-btn">Create</button>
+			</form>
+			<p class="label">Or start with one of these</p>
+			<div class="row">
+				{#each DEFAULT_CATEGORIES as suggestion}
+					<button class="px-btn plain" onclick={() => (newCategoryName = suggestion)}>{suggestion}</button>
+				{/each}
+			</div>
+		</section>
+	{/if}
+</main>
+
+<style>
+	main {
+		display: flex;
+		flex-direction: column;
+		gap: 32px;
+		max-width: 940px;
+		margin: 0 auto;
+		padding: 32px 24px 72px;
+	}
+	.intro {
+		font-size: 34px;
+		line-height: 1.15;
+	}
+	section {
+		padding: 20px 24px 24px;
+	}
+	h2 {
+		margin-bottom: 14px;
+		font-size: 36px;
+		line-height: 1.1;
+	}
+	.count {
+		margin-left: 6px;
+		font-size: 24px;
+		color: var(--faded-ink);
+	}
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 16px;
+		padding: 4px;
+	}
+	.message {
+		margin: 20px 4px 0;
+		padding: 14px 18px;
+		background: #1f6e5c;
+		color: #fff;
+		box-shadow: var(--edge);
+		font-weight: 700;
+		overflow-wrap: anywhere;
+	}
+	.message.bad {
+		background: var(--red);
+	}
+	dl {
+		margin-top: 16px;
+		font-size: 15px;
+		line-height: 1.5;
+		color: var(--soft-ink);
+	}
+	dt {
+		display: inline;
+		font-weight: 800;
+		color: var(--ink);
+	}
+	dt::after {
+		content: ': ';
+	}
+	dd {
+		display: inline;
+	}
+	.small {
+		margin-top: 8px;
+		font-size: 14.5px;
+		color: var(--soft-ink);
+	}
+	.link {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+	.check {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		min-height: 44px;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.check input {
+		appearance: none;
+		flex: none;
+		width: 28px;
+		height: 28px;
+		margin: 4px;
+		background: #fff;
+		box-shadow: var(--edge);
+		cursor: pointer;
+	}
+	.check input:checked {
+		background: linear-gradient(#1f6e5c, #1f6e5c) center / 16px 16px no-repeat #fff;
+	}
+	ul {
+		display: flex;
+		flex-direction: column;
+		margin-bottom: 16px;
+	}
+	li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px 24px;
+		padding: 14px 0;
+		border-top: 4px dotted #e2c79a;
+	}
+	.off .feed {
+		opacity: 0.7;
+	}
+	.feed {
+		flex: 1 1 300px;
+		min-width: 0;
+	}
+	h3 {
+		font-size: 18px;
+		font-weight: 800;
+		overflow-wrap: anywhere;
+	}
+	.kind {
+		display: inline-block;
+		margin-left: 6px;
+		padding: 1px 9px 2px;
+		background: #7d5a9e;
+		color: #fff;
+		font-size: 19px;
+	}
+	.kind.grey {
+		background: var(--soft-ink);
+	}
+	.url {
+		font-size: 14.5px;
+		color: var(--soft-ink);
+		overflow-wrap: anywhere;
+	}
+	.problem {
+		margin-top: 4px;
+		font-size: 14.5px;
+		font-weight: 700;
+		color: var(--red);
+		overflow-wrap: anywhere;
+	}
+	.label {
+		display: block;
+		margin: 16px 0 10px;
+		font-size: 15px;
+		font-weight: 700;
+	}
+	textarea {
+		display: block;
+		width: calc(100% - 8px);
+		margin: 4px 4px 16px;
+	}
+	.name {
+		flex: 1 1 240px;
+	}
+	@media (max-width: 640px) {
+		main {
+			padding: 24px 16px 56px;
+		}
+		section {
+			padding: 18px 16px 20px;
+		}
+	}
+</style>
