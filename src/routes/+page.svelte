@@ -77,6 +77,26 @@
 		loading = false;
 	});
 
+	/** Pages can be sent in from other apps, so look again when you come back to this tab. */
+	async function refreshSaved() {
+		if (document.visibilityState !== 'visible' || loading || adding || busy.length > 0) return;
+		const before = saved;
+		try {
+			const response = await fetch('/api/saved');
+			if (!response.ok) return;
+			const latest = (await response.json()).saved;
+			// Something was saved or removed here while we were asking: keep that
+			if (saved !== before || adding || busy.length > 0) return;
+			saved = latest;
+			if (savedFailed) {
+				savedFailed = false;
+				note = '';
+			}
+		} catch {
+			/* offline, or logged out: keep what we've got */
+		}
+	}
+
 	async function loadFeed() {
 		// ?test=caughtup shows the whole day at once
 		const test = new URLSearchParams(window.location.search).get('test');
@@ -204,6 +224,8 @@
 		}
 	}
 </script>
+
+<svelte:document onvisibilitychange={refreshSaved} />
 
 <Street title="Newsboy">
 	{#if !loading}

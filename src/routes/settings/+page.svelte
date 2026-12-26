@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import Street from '$lib/components/Street.svelte';
 	import { pixelPictures } from '$lib/pixelPictures.svelte';
+	import { bookmarklet } from '$lib/share';
 
 	interface Source {
 		id: string;
@@ -34,7 +35,20 @@
 
 	const DEFAULT_CATEGORIES = ['News', 'Webcomics', 'Science', 'Tech', 'Other'];
 
+	let origin = $state('');
+	let sendNote = $state('');
+
+	async function copyAddress() {
+		try {
+			await navigator.clipboard.writeText(`${origin}/save`);
+			sendNote = 'Copied!';
+		} catch {
+			sendNote = 'Couldn’t copy it, gov’nor. Select it and copy it yourself.';
+		}
+	}
+
 	onMount(async () => {
+		origin = window.location.origin;
 		await loadSources();
 	});
 
@@ -274,6 +288,38 @@
 	</section>
 
 	<section class="px-box">
+		<h2 class="font-pixel">Send pages to Pip</h2>
+		<p>Put any page in Pip’s satchel from wherever you find it.</p>
+
+		<h3 class="way">On a computer</h3>
+		<p>Drag this up to your bookmarks bar, then click it on any page you want to keep.</p>
+		<div class="row">
+			<a
+				class="px-btn"
+				href={origin ? bookmarklet(origin) : undefined}
+				onclick={(e) => {
+					e.preventDefault();
+					sendNote = 'Drag it to your bookmarks bar, gov’nor, don’t click it here. Ctrl+Shift+B shows the bar.';
+				}}>Send to Pip</a
+			>
+		</div>
+
+		<h3 class="way">On an Android phone</h3>
+		<p>
+			Open Newsboy in Chrome, then choose “Add to home screen” and “Install” from the ⋮ menu. After that, Newsboy is in
+			the Share menu of your other apps.
+		</p>
+
+		<h3 class="way">In FreshRSS</h3>
+		<p>In its settings, under Sharing, add “Shaarli”. Name it Pip and give it this address:</p>
+		<div class="row address">
+			<code>{origin}/save</code>
+			<button type="button" class="px-btn plain" onclick={copyAddress}>Copy</button>
+		</div>
+		<p class="send-note" role="status">{sendNote}</p>
+	</section>
+
+	<section class="px-box">
 		<h2 class="font-pixel">Pictures</h2>
 		<label class="check">
 			<input type="checkbox" bind:checked={pixelPictures.on} />
@@ -507,6 +553,24 @@
 		font-weight: 700;
 		color: var(--red);
 		overflow-wrap: anywhere;
+	}
+	.way {
+		margin: 20px 0 4px;
+	}
+	.way ~ .row {
+		margin-top: 10px;
+	}
+	.address {
+		align-items: center;
+	}
+	code {
+		font-size: 16px;
+		font-weight: 700;
+		overflow-wrap: anywhere;
+	}
+	.send-note:not(:empty) {
+		margin-top: 12px;
+		font-weight: 700;
 	}
 	.label {
 		display: block;

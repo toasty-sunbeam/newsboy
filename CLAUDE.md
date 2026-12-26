@@ -37,6 +37,9 @@ src/routes/
   api/sources/+server.ts — Source management (list, add, delete, toggle)
   api/sources/bulk/+server.ts — Bulk feed addition
   api/saved/+server.ts   — Pip's satchel: list and save pages (any URL, not just articles)
+src/routes/save/         — Where other apps send links: /save?url=… (also text=, title=, post=)
+src/lib/share.ts         — Reads those links; builds the "Send to Pip" bookmark
+static/app/              — Web app manifest (Android Share menu) and icons
 src/app.css              — The pixel look: colours, .px-box, .px-btn, .px-input, .font-pixel
 src/lib/components/      — Street (header), PipSays (dialogue box), ArticleCard, BriefingCard,
                            Satchel (saved list), PixelImage (photo → pixel art, sharp on hover)

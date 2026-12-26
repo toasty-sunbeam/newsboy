@@ -23,9 +23,9 @@ const text = (value: unknown) => (typeof value === 'string' && value.trim() ? va
 
 /**
  * POST /api/saved
- * Body: { url, title?, siteName?, imageUrl?, readingTimeMinutes?, savedAt? }
+ * Body: { url, title?, siteName?, imageUrl?, readingTimeMinutes?, savedAt?, titleHint?, imageHint? }
  * With only a url (a pasted link), the page is looked up for its title and
- * picture. If that fails it's saved anyway, under its address.
+ * picture. If that fails it's saved anyway, under the hints or its address.
  * Saving a page that's already there returns the one we have.
  */
 export const POST: RequestHandler = async ({ request }) => {
@@ -44,9 +44,9 @@ export const POST: RequestHandler = async ({ request }) => {
 		let imageUrl = text(body.imageUrl);
 		if (!title) {
 			const info = await fetchPageInfo(url);
-			title = info?.title ?? url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+			title = info?.title ?? text(body.titleHint) ?? url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
 			siteName ??= info?.siteName ?? null;
-			imageUrl ??= info?.image?.url ?? null;
+			imageUrl ??= info?.image?.url ?? normalizeUrl(text(body.imageHint) ?? '');
 		}
 
 		const savedAt = new Date(text(body.savedAt) ?? Date.now());

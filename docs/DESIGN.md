@@ -107,6 +107,10 @@ A list of saved pages on the right (below the stories on narrow screens):
 - **Save** on any story puts it in the satchel; pressing it again takes it out
 - **Paste a link** to save any page on the web; the server looks up its title and picture
 - Removing a page offers "Put it back"
+- **Mostly for pages from elsewhere**, not Newsboy's own stories, so Save on a story is just a small bookmark
+- **`/save?url=…`** is how other apps send pages in: the "Send to Pip" bookmark, Android's Share menu
+  (install Newsboy from Chrome), and FreshRSS (Sharing → Shaarli). Set-up steps are in `/settings`
+- Not built yet: forwarding an email to Pip
 - Follows you down the page, since a full day is up to 48 stories
 - Stored in `SavedPage`, separate from `Article`, so saved pages survive article clean-ups
 
