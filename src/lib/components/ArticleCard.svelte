@@ -69,13 +69,14 @@
 			<span>{[article.source.name, detail].filter(Boolean).join(', ')}</span>
 			<button
 				type="button"
-				class="px-btn save"
-				class:red={saved}
+				class="save"
+				class:saved
+				title={saved ? 'Remove from saved' : 'Save for later'}
 				disabled={busy}
 				aria-label="{saved ? 'Remove from saved' : 'Save for later'}: {article.title}"
 				onclick={ontoggle}
 			>
-				<svg width="16" height="18" viewBox="0 0 16 18" aria-hidden="true">
+				<svg width="18" height="20" viewBox="0 0 16 18" aria-hidden="true">
 					<path
 						d="M2 1.5h12v14.5l-6 -4.5 -6 4.5z"
 						fill={saved ? 'currentColor' : 'none'}
@@ -84,7 +85,6 @@
 						stroke-linejoin="round"
 					/>
 				</svg>
-				{saved ? 'Saved' : 'Save'}
 			</button>
 		</div>
 	</div>
@@ -177,8 +177,24 @@
 		position: relative;
 		z-index: 1;
 		flex: none;
-		margin: 4px;
-		padding: 0 14px;
-		font-size: 23px;
+		display: grid;
+		place-items: center;
+		/* Easy to hit, without making the row any taller */
+		width: 44px;
+		height: 44px;
+		margin: -12px -12px -12px 0;
+		color: var(--faded-ink);
+		cursor: pointer;
+	}
+	.save:hover,
+	.save.saved {
+		color: var(--red);
+	}
+	.save:active {
+		transform: translateY(2px);
+	}
+	.save:disabled {
+		opacity: 0.6;
+		cursor: progress;
 	}
 </style>

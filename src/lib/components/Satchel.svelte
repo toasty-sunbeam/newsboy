@@ -109,7 +109,7 @@
 				{/each}
 			</ul>
 		{:else if !stuck}
-			<p class="empty">Nothin’ in here yet, gov’nor. Hit Save on a story and I’ll carry it for ya.</p>
+			<p class="empty">Nothin’ in here yet, gov’nor. Paste a link up there and I’ll carry it for ya.</p>
 		{/if}
 		<div class="slots" aria-hidden="true" style:--empty={Math.max(1, 4 - pages.length)}></div>
 	</div>
