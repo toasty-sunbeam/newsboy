@@ -79,8 +79,8 @@ model DailySlot {
 
 model UserPreferences {
   id             String   @id @default("default")
-  interests      String   @default("{}") // JSON: {"robotics": 0.8, "politics": 0.2}
-  sourceWeights  String   @default("{}") // JSON: per-source boost/suppress
+  interests      String   @default("{}") // JSON: {"robotics": 0.8, "politics": -0.6}, from -1 (none) to 1 (lots)
+  sourceWeights  String   @default("{}") // JSON: the same, by source id
   moodBalance    Float    @default(0) // -1 (serious) to +1 (uplifting)
   preferLongForm Boolean  @default(false)
   preferVisual   Boolean  @default(true)

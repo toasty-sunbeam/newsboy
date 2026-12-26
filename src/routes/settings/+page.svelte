@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Street from '$lib/components/Street.svelte';
+	import Tastes from '$lib/components/Tastes.svelte';
 	import { pixelPictures } from '$lib/pixelPictures.svelte';
 	import { bookmarklet } from '$lib/share';
 
@@ -239,7 +240,8 @@
 			const data = await response.json();
 
 			if (response.ok) {
-				showMessage(data.message, 'success');
+				// Nothing to draw: leave up the message about what we did before this
+				if (data.count > 0 || !message) showMessage(data.message, 'success');
 			} else {
 				showMessage(data.message || 'Failed to generate crayon drawings', 'error');
 			}
@@ -286,6 +288,8 @@
 		</dl>
 		<p class="small"><a class="link" href="/crayon-playground">Crayon playground</a></p>
 	</section>
+
+	<Tastes sources={categories.flatMap((category) => category.feeds)} />
 
 	<section class="px-box">
 		<h2 class="font-pixel">Send pages to Pip</h2>

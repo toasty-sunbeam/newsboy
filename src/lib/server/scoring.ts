@@ -1,211 +1,98 @@
-// Article scoring based on user preferences
-// Called during nightly batch after fetching feeds, before creating daily slots
+// How much the gov'nor would want each story.
+// Claude judges what the stories are about; if it can't be reached, Pip falls back to matching words.
 
-import { prisma } from './db';
+import type { Article, Source } from '@prisma/client';
+import { rateStories } from './claude';
+import type { Preferences } from './preferences';
 
-interface Preferences {
-	interests: Record<string, number>; // e.g. {"robotics": 0.8, "politics": 0.2}
-	sourceWeights: Record<string, number>; // per-source boost/suppress, keyed by source ID
-	moodBalance: number; // -1 (serious) to +1 (uplifting)
-	preferLongForm: boolean;
-	preferVisual: boolean;
-}
+export type Candidate = Pick<Article, 'id' | 'title' | 'excerpt' | 'sourceId' | 'publishedAt' | 'fetchedAt' | 'heroImageUrl'> & {
+	source: Pick<Source, 'name' | 'category'>;
+};
 
-interface ArticleForScoring {
-	id: string;
-	title: string;
-	excerpt: string | null;
-	sourceId: string;
-	publishedAt: Date | null;
-	fetchedAt: Date;
-	heroImageUrl: string | null;
-	readingTimeMinutes: number | null;
-	contentType: string;
-	source: {
-		id: string;
-		category: string;
-		name: string;
-	};
-}
+export type JudgedBy = 'claude' | 'words' | 'nothing';
+
+/** Score for a story he's asked not to see at all */
+export const LEFT_OUT = -1;
+
+/** At or below this, "less of it" has become "none of it" */
+const NONE_AT_ALL = -0.95;
+
+/** Stories sent to Claude in one go */
+const BATCH_SIZE = 50;
 
 /**
- * Score all recent unscored articles based on user preferences.
- * Updates relevanceScore in the database so slot creation picks the best ones.
+ * Score stories against his tastes: higher is better, LEFT_OUT means keep it out of the paper.
+ * What it's about counts most, then the source he got it from, then how fresh it is.
  */
-export async function scoreArticles() {
-	console.log('\n📊 Scoring articles based on preferences...');
-
-	// Load preferences
-	const rawPrefs = await prisma.userPreferences.findUnique({
-		where: { id: 'default' }
-	});
-
-	if (!rawPrefs) {
-		console.log('   ⚠️  No preferences found, skipping scoring');
-		return;
+export async function scoreStories(
+	stories: Candidate[],
+	prefs: Preferences
+): Promise<{ scores: Map<string, number>; judgedBy: JudgedBy }> {
+	const { fits, judgedBy } = await judge(stories, prefs);
+	const scores = new Map<string, number>();
+	for (const story of stories) {
+		const fit = fits.get(story.id) ?? 0.5;
+		const source = prefs.sourceWeights[story.sourceId] ?? 0;
+		if (fit <= 0 || source <= NONE_AT_ALL) {
+			scores.set(story.id, LEFT_OUT);
+			continue;
+		}
+		const picture = prefs.preferVisual && story.heroImageUrl ? 0.05 : 0;
+		const score = fit + 0.3 * source + 0.25 * freshness(story.publishedAt ?? story.fetchedAt) + picture;
+		scores.set(story.id, Math.max(0, score));
 	}
+	return { scores, judgedBy };
+}
 
-	const prefs: Preferences = {
-		interests: JSON.parse(rawPrefs.interests),
-		sourceWeights: JSON.parse(rawPrefs.sourceWeights),
-		moodBalance: rawPrefs.moodBalance,
-		preferLongForm: rawPrefs.preferLongForm,
-		preferVisual: rawPrefs.preferVisual
-	};
+/** How well each story suits him, from 0 (keep it out) through 0.5 (no opinion) to 1 */
+async function judge(stories: Candidate[], prefs: Preferences): Promise<{ fits: Map<string, number>; judgedBy: JudgedBy }> {
+	const fits = new Map<string, number>();
+	const hasTastes = Object.keys(prefs.interests).length > 0 || prefs.moodBalance !== 0 || prefs.preferLongForm;
+	if (!hasTastes || stories.length === 0) return { fits, judgedBy: 'nothing' };
 
-	// Get recent articles (last 7 days) with their sources
-	const sevenDaysAgo = new Date();
-	sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+	// Only a flat "none of that" can keep a story out. "Less of it" just moves it down.
+	const lowest = Object.values(prefs.interests).some((weight) => weight <= NONE_AT_ALL) ? 0 : 0.1;
 
-	const articles = await prisma.article.findMany({
-		where: {
-			fetchedAt: { gte: sevenDaysAgo }
-		},
-		include: {
-			source: {
-				select: { id: true, category: true, name: true }
+	const batches: Candidate[][] = [];
+	for (let i = 0; i < stories.length; i += BATCH_SIZE) batches.push(stories.slice(i, i + BATCH_SIZE));
+
+	let failed = 0;
+	await Promise.all(
+		batches.map(async (batch) => {
+			let ratings: Map<number, number>;
+			try {
+				ratings = await rateStories(batch, prefs);
+			} catch (error) {
+				failed++;
+				console.error('Claude couldn’t rate some stories, matching words instead:', error instanceof Error ? error.message : error);
+				ratings = new Map();
 			}
-		}
-	});
-
-	if (articles.length === 0) {
-		console.log('   ℹ️  No recent articles to score');
-		return;
-	}
-
-	console.log(`   Scoring ${articles.length} articles...`);
-
-	const hasInterests = Object.keys(prefs.interests).length > 0;
-	const hasSourceWeights = Object.keys(prefs.sourceWeights).length > 0;
-
-	// Score each article
-	let updated = 0;
-	for (const article of articles) {
-		const score = calculateScore(article, prefs, hasInterests, hasSourceWeights);
-
-		await prisma.article.update({
-			where: { id: article.id },
-			data: { relevanceScore: score }
-		});
-		updated++;
-	}
-
-	console.log(`   ✅ Scored ${updated} articles`);
+			batch.forEach((story, i) => {
+				const rating = ratings.get(i);
+				const fit = rating === undefined ? matchWords(story, prefs.interests) : rating / 10;
+				fits.set(story.id, Math.max(lowest, Math.min(1, fit)));
+			});
+		})
+	);
+	return { fits, judgedBy: failed === batches.length ? 'words' : 'claude' };
 }
 
-/**
- * Calculate a relevance score for a single article.
- * Returns a score where higher = more relevant to user preferences.
- *
- * Scoring factors:
- *   - Topic relevance: keyword matching against interests (0-1, weight: 40%)
- *   - Source weight: per-source boost/suppress (-1 to 1, weight: 20%)
- *   - Recency: newer articles score higher (0-1, weight: 25%)
- *   - Format bonus: image presence + reading time preferences (0-1, weight: 15%)
- */
-function calculateScore(
-	article: ArticleForScoring,
-	prefs: Preferences,
-	hasInterests: boolean,
-	hasSourceWeights: boolean
-): number {
-	let score = 0;
-
-	// --- Topic relevance (0 to 1, weight: 40%) ---
-	if (hasInterests) {
-		const topicScore = calculateTopicRelevance(article, prefs.interests);
-		score += topicScore * 0.4;
-	} else {
-		// No interests set — give everyone a baseline so other factors differentiate
-		score += 0.5 * 0.4;
-	}
-
-	// --- Source weight (weight: 20%) ---
-	if (hasSourceWeights) {
-		// sourceWeights values are -1 (suppress) to +1 (boost)
-		const sourceWeight = prefs.sourceWeights[article.sourceId] ?? 0;
-		// Map -1..1 to 0..1
-		score += ((sourceWeight + 1) / 2) * 0.2;
-	} else {
-		score += 0.5 * 0.2;
-	}
-
-	// --- Recency (0 to 1, weight: 25%) ---
-	const recencyScore = calculateRecency(article.publishedAt ?? article.fetchedAt);
-	score += recencyScore * 0.25;
-
-	// --- Format bonus (0 to 1, weight: 15%) ---
-	const formatScore = calculateFormatScore(article, prefs);
-	score += formatScore * 0.15;
-
-	return score;
-}
-
-/**
- * Match article title + excerpt against interest keywords.
- * Returns 0-1 where 1 means strong match to high-weight interests.
- */
-function calculateTopicRelevance(
-	article: ArticleForScoring,
-	interests: Record<string, number>
-): number {
-	const searchText = `${article.title} ${article.excerpt ?? ''} ${article.source.category}`.toLowerCase();
-
-	let totalWeight = 0;
-	let matchedWeight = 0;
-
+/** The rough and ready way: is every word of a topic in the story? Something he dislikes wins over something he likes. */
+export function matchWords(story: Candidate, interests: Record<string, number>): number {
+	const text = `${story.title} ${story.excerpt ?? ''} ${story.source.category}`.toLowerCase();
+	let best = 0;
+	let worst = 0;
 	for (const [topic, weight] of Object.entries(interests)) {
-		totalWeight += Math.abs(weight);
-
-		// Split multi-word topics into individual terms for flexible matching
-		const terms = topic.toLowerCase().split(/\s+/);
-		const matched = terms.every((term) => searchText.includes(term));
-
-		if (matched) {
-			matchedWeight += weight;
-		}
+		const words = topic.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+		if (words.length === 0 || !words.every((word) => text.includes(word))) continue;
+		best = Math.max(best, weight);
+		worst = Math.min(worst, weight);
 	}
-
-	if (totalWeight === 0) return 0.5;
-
-	// Normalize: matchedWeight / totalWeight gives -1 to 1, map to 0 to 1
-	return Math.max(0, Math.min(1, (matchedWeight / totalWeight + 1) / 2));
+	return 0.5 + (worst < 0 ? worst : best) / 2;
 }
 
-/**
- * Score recency on an exponential decay curve.
- * Articles from today score ~1.0, articles from 7 days ago score ~0.1.
- */
-function calculateRecency(date: Date): number {
-	const now = new Date();
-	const ageHours = (now.getTime() - date.getTime()) / (1000 * 60 * 60);
-	// Decay: half-life of ~24 hours
-	return Math.exp(-0.03 * ageHours);
-}
-
-/**
- * Score based on format preferences (visual content, reading time).
- */
-function calculateFormatScore(article: ArticleForScoring, prefs: Preferences): number {
-	let score = 0.5; // neutral baseline
-
-	// Visual preference: boost articles with images if user prefers visual
-	if (prefs.preferVisual && article.heroImageUrl) {
-		score += 0.25;
-	}
-	if (!prefs.preferVisual && !article.heroImageUrl) {
-		score += 0.1; // slight boost for text-only when user prefers text
-	}
-
-	// Long-form preference
-	if (article.readingTimeMinutes) {
-		const isLong = article.readingTimeMinutes > 5;
-		if (prefs.preferLongForm && isLong) {
-			score += 0.25;
-		} else if (!prefs.preferLongForm && !isLong) {
-			score += 0.15;
-		}
-	}
-
-	return Math.min(1, score);
+/** 1 for a story out this minute, about half that after a day */
+function freshness(date: Date): number {
+	const hours = Math.max(0, (Date.now() - date.getTime()) / 3_600_000);
+	return Math.exp(-0.03 * hours);
 }
